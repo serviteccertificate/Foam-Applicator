@@ -27,7 +27,7 @@
   .center-logo{display:flex;flex-direction:column;align-items:center;line-height:1;}
   .center-logo img{height:34px;width:auto;}
   .center-logo .company{font-weight:bold;font-size:13px;margin-top:2px;}
-  .class-logos{height:40px;width:auto;justify-self:end;}
+  .class-logos{height:60px;width:auto;max-width:100%;object-fit:contain;justify-self:end;align-self:center;display:block;}
   .title{text-align:center;color:var(--blue);font-weight:bold;font-size:22px;margin:6px 0 2px;line-height:1.1;}
   .subtitle{text-align:center;font-size:10.5px;font-weight:bold;color:#333;margin-bottom:6px;}
 
@@ -59,8 +59,17 @@
   #rows td.res-fail input{color:#dc2626;font-weight:bold;}
   .delcol{width:22px;border:0!important;background:#fff!important;}
   .rowdel{cursor:pointer;color:#dc2626;font-weight:bold;border:0;background:transparent;font-size:13px;}
-  .w-no{width:4%}.w-loc{width:12%}.w-brand{width:13%}.w-sn{width:9%}.w-type{width:8%}.w-conc{width:6%}
-  .w-cap{width:7%}.w-pfos{width:8%}.w-seal{width:6%}.w-mfd{width:7%}.w-exp{width:7%}.w-res{width:8%}
+  .w-no{width:4%}.w-loc{width:11%}.w-brand{width:11%}.w-sn{width:9%}.w-type{width:8%}.w-conc{width:6%}
+  .w-cap{width:7%}.w-pfos{width:7%}.w-seal{width:6%}.w-mfd{width:7%}.w-exp{width:6%}.w-res{width:12%}
+  /* RESULT column: keep NEW / PASS / PASSED / RENEWED fully visible */
+  #rows td input[data-col="result"]{padding:3px 0 3px 2px;letter-spacing:0;text-align:center;}
+  /* custom dropdown (works on iPad / Android / desktop) */
+  #rows td input.dd{padding-right:12px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23666'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 3px center;background-size:8px 5px;}
+  #ddpop{position:absolute;z-index:200;background:#fff;border:1px solid #9bb4d4;border-radius:5px;box-shadow:0 6px 18px rgba(0,0,0,.2);max-height:220px;overflow:auto;min-width:90px;font-size:12px;display:none;}
+  #ddpop div{padding:7px 10px;cursor:pointer;white-space:nowrap;font-weight:bold;color:#1e293b;}
+  #ddpop div:hover,#ddpop div.on{background:#dbe8ff;}
+  @media print{#ddpop{display:none!important;}#rows td input.dd{background-image:none!important;padding-right:1px;}}
+  body.gsview #rows td input.dd{background-image:none!important;}
 
   /* checklist */
   .chk td{font-size:10px;}
@@ -440,7 +449,7 @@
 <datalist id="dl_conc"><option value="3%"></option><option value="6%"></option><option value="1%"></option><option value="3%/6%"></option></datalist>
 <datalist id="dl_cap"><option value="20 L"></option><option value="25 L"></option><option value="2 x 20 L"></option></datalist>
 <datalist id="dl_yn"><option value="YES"></option><option value="NO"></option></datalist>
-<datalist id="dl_res"><option value="PASS"></option><option value="FAIL"></option><option value="RENEWED"></option><option value="NEW"></option></datalist>
+<datalist id="dl_res"><option value="PASS"></option><option value="PASSED"></option><option value="FAIL"></option><option value="RENEWED"></option><option value="NEW"></option></datalist>
 
 <script>
   var KEY='msc_pfa_cert_data';
@@ -487,12 +496,12 @@
       var td=document.createElement('td');
       var inp=document.createElement('input');
       inp.setAttribute('data-col',c[0]);inp.autocomplete='off';inp.spellcheck=false;
-      if(c[1])inp.setAttribute('list',c[1]);
+      if(c[1]){inp.setAttribute('data-dl',c[1]);inp.classList.add('dd');}
       if(c[0]==='mfd'||c[0]==='exp')inp.placeholder='MM/YYYY';
       inp.value=d[c[0]]||(c[0]==='cap'&&!Object.keys(d).length?'':'');
       inp.addEventListener('input',function(){
         var s=inp.selectionStart;inp.value=inp.value.toUpperCase();try{inp.setSelectionRange(s,s);}catch(e){}
-        if(c[0]==='result')paintResult(td,inp.value);
+        if(c[0]==='result'){paintResult(td,inp.value);fitResult(inp);}
         scheduleSave();
       });
       td.appendChild(inp);
@@ -505,9 +514,55 @@
     tr.appendChild(del);
     return tr;
   }
-  function paintResult(td,v){td.classList.toggle('res-new',v==='NEW');td.classList.toggle('res-pass',v==='PASS'||v==='RENEWED');td.classList.toggle('res-fail',v==='FAIL');}
+  /* ย่อขนาดตัวอักษรในช่อง RESULT อัตโนมัติให้คำพอดีช่อง (ลูกศร dropdown ยังอยู่) */
+  var __rctx=document.createElement('canvas').getContext('2d');
+  function fitResult(inp){
+    if(!inp||!inp.clientWidth)return;
+    var cs=getComputedStyle(inp),t=(inp.value||'').toUpperCase();
+    var avail=inp.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0)-14;
+    var fs=9.5;
+    while(fs>6.5){__rctx.font='bold '+fs+'px '+cs.fontFamily;if(__rctx.measureText(t).width<=avail)break;fs-=0.5;}
+    inp.style.fontSize=fs+'px';
+  }
+  /* ---- custom dropdown: reads options from the <datalist> elements ---- */
+  var ddPop=null,ddInp=null,ddIdx=-1;
+  function ddOpts(id){var dl=document.getElementById(id);return dl?[].map.call(dl.options,function(o){return o.value;}):[];}
+  function ddShow(inp,all){
+    if(!ddPop){ddPop=document.createElement('div');ddPop.id='ddpop';document.body.appendChild(ddPop);
+      ddPop.addEventListener('mousedown',function(e){e.preventDefault();});}
+    ddInp=inp;ddIdx=-1;
+    var opts=ddOpts(inp.getAttribute('data-dl')),v=(inp.value||'').trim().toUpperCase();
+    if(!all&&v&&opts.indexOf(v)<0){var f=opts.filter(function(o){return o.indexOf(v)>=0;});if(f.length)opts=f;}
+    ddPop.innerHTML='';
+    opts.forEach(function(o){var d=document.createElement('div');d.textContent=o;
+      d.addEventListener('click',function(){ddPick(o);});ddPop.appendChild(d);});
+    var r=inp.getBoundingClientRect();
+    ddPop.style.left=(r.left+window.scrollX)+'px';ddPop.style.top=(r.bottom+window.scrollY+1)+'px';
+    ddPop.style.minWidth=Math.max(r.width,90)+'px';ddPop.style.display=opts.length?'block':'none';
+  }
+  function ddHide(){if(ddPop)ddPop.style.display='none';ddInp=null;}
+  function ddPick(v){var inp=ddInp;if(!inp)return;inp.value=v;inp.dispatchEvent(new Event('input',{bubbles:true}));ddHide();}
+  function ddMark(){var it=ddPop.children;for(var i=0;i<it.length;i++)it[i].classList.toggle('on',i===ddIdx);if(it[ddIdx])it[ddIdx].scrollIntoView({block:'nearest'});}
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(t&&t.classList&&t.classList.contains('dd')){if(ddInp===t&&ddPop.style.display==='block')ddHide();else ddShow(t,true);return;}
+    if(ddPop&&!ddPop.contains(t))ddHide();
+  });
+  document.addEventListener('input',function(e){if(e.target===ddInp&&e.isTrusted)ddShow(ddInp,false);});
+  document.addEventListener('focusout',function(e){if(e.target===ddInp)setTimeout(function(){if(ddInp&&document.activeElement!==ddInp)ddHide();},150);});
+  document.addEventListener('keydown',function(e){
+    if(!ddInp||!ddPop||ddPop.style.display!=='block'){if(e.key==='ArrowDown'&&e.target.classList&&e.target.classList.contains('dd')){ddShow(e.target,true);e.preventDefault();}return;}
+    var n=ddPop.children.length;
+    if(e.key==='ArrowDown'){ddIdx=(ddIdx+1)%n;ddMark();e.preventDefault();}
+    else if(e.key==='ArrowUp'){ddIdx=(ddIdx-1+n)%n;ddMark();e.preventDefault();}
+    else if(e.key==='Enter'&&ddIdx>=0){ddPick(ddPop.children[ddIdx].textContent);e.preventDefault();}
+    else if(e.key==='Escape'||e.key==='Tab')ddHide();
+  });
+  window.addEventListener('scroll',function(){if(ddInp)ddShow(ddInp,true);},{passive:true});
+  function fitResults(){document.querySelectorAll('#rows input[data-col="result"]').forEach(fitResult);}
+  function paintResult(td,v){td.classList.toggle('res-new',v==='NEW');td.classList.toggle('res-pass',v==='PASS'||v==='PASSED'||v==='RENEWED');td.classList.toggle('res-fail',v==='FAIL');}
   function addRow(n){n=n||1;var b=document.getElementById('rows');for(var i=0;i<n;i++)b.appendChild(makeRow());renumber();scheduleSave();}
-  function renumber(){document.querySelectorAll('#rows tr:not(.filler)').forEach(function(r,i){r.querySelector('.no').textContent=i+1;});}
+  function renumber(){document.querySelectorAll('#rows tr:not(.filler)').forEach(function(r,i){r.querySelector('.no').textContent=i+1;});requestAnimationFrame(fitResults);}
 
   function rowCount(){
     var n=0;document.querySelectorAll('#rows tr:not(.filler)').forEach(function(tr){
@@ -823,6 +878,7 @@
       layoutForPrint();
     });
     window.addEventListener('afterprint',clearFillers);
+    window.addEventListener('resize',fitResults);
     if(window.__PFA_PRELOAD){                       // opened from Google Sheet (print/review) — never touch local data
       window.__noLocalSave=true;
       apply(window.__PFA_PRELOAD);syncScope();syncInline();syncShip();
